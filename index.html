@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Para mi niña helmosha</title>
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#190b14}
+  canvas{display:block;width:100%;height:100%;cursor:pointer;touch-action:manipulation}
+</style>
+</head>
+<body>
+<canvas id="c" role="button" tabindex="0" aria-label="Carta para ti. Toca para abrirla."></canvas>
+<script>
+const TE_AMO = ["te amo","I love you","je t’aime","ti amo","eu te amo","ich liebe dich","ik hou van je",
+"jag älskar dig","jeg elsker dig","minä rakastan sinua","kocham cię","miluji tě","ľúbim ťa","szeretlek",
+"te iubesc","volim te","ljubim te","обичам те","я люблю тебя","я тебе кохаю","σ’αγαπώ","seni seviyorum",
+"أحبك","אני אוהב אותך","دوستت دارم","मैं तुमसे प्यार करता हूँ","আমি তোমাকে ভালোবাসি","நான் உன்னை காதலிக்கிறேன்",
+"我爱你","愛してる","사랑해","ฉันรักคุณ","anh yêu em","aku cinta kamu","mahal kita","nakupenda",
+"ngiyakuthanda","aloha wau iā ʻoe","kuyayki","rohayhu","maite zaitut","t’estimo","quérote","rwy’n dy garu di",
+"mo ghrá thú","ég elska þig","unë të dua","ես սիրում եմ քեզ","მიყვარხარ","amo te"];
+
+const MENSAJE = ["eres lo mejor","que me ah pasado","mi niña helmosha","feliz año nuevo,","te amo,",
+"mi amada","nulkilometros XD,","te amo,","ailoviu c:"];
+
+const W = 360, H = 660;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let escala = 1, ox = 0, oy = 0, dpr = 1;
+let fase = 'carta', t0 = 0, piezas = [];
+
+const azar = (a,b) => a + Math.random()*(b-a);
+const suave = t => 1 - Math.pow(1 - Math.min(Math.max(t,0),1), 3);
+
+function lienzo(w,h){ const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+
+function corazon(g,x,y,s){
+  g.beginPath();
+  g.moveTo(x, y+s*.9);
+  g.bezierCurveTo(x-s*1.7, y-s*.1, x-s*.8, y-s*1.2, x, y-s*.35);
+  g.bezierCurveTo(x+s*.8, y-s*1.2, x+s*1.7, y-s*.1, x, y+s*.9);
+  g.fill();
+}
+
+// Dibujo "guía": las palabritas toman de aquí su forma y su color
+function mapaCarta(g){
+  g.fillStyle = '#f3d9c4'; g.fillRect(14,200,332,226);
+  g.strokeStyle = '#b9788a'; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(17,423); g.lineTo(150,310); g.moveTo(343,423); g.lineTo(210,310); g.stroke();
+  g.fillStyle = '#ffeadb';
+  g.beginPath(); g.moveTo(14,200); g.lineTo(346,200); g.lineTo(180,338); g.fill();
+  g.strokeStyle = '#d8919f'; g.beginPath(); g.moveTo(17,203); g.lineTo(180,338); g.lineTo(343,203); g.stroke();
+  g.fillStyle = '#e3123f'; corazon(g,180,318,50);
+}
+
+// Borde irregular (siempre igual) para el papel quemado
+function borde(g){
+  const p = [], ruido = i => Math.sin(i*12.9)*3 + Math.sin(i*4.7)*3;
+  for(let x=18,i=0;x<342;x+=12,i++) p.push([x, 20+ruido(i)]);
+  for(let y=20,i=40;y<640;y+=12,i++) p.push([342+ruido(i), y]);
+  for(let x=342,i=100;x>18;x-=12,i++) p.push([x, 640+ruido(i)]);
+  for(let y=640,i=140;y>20;y-=12,i++) p.push([18+ruido(i), y]);
+  g.beginPath(); p.forEach((q,i)=> i ? g.lineTo(...q) : g.moveTo(...q)); g.closePath();
+}
+
+function papel(g){
+  g.save(); borde(g);
+  const r = g.createRadialGradient(180,330,90,180,330,370);
+  r.addColorStop(0,'#ecd5a4'); r.addColorStop(.65,'#d9b876'); r.addColorStop(1,'#8a5a2b');
+  g.fillStyle = r; g.fill(); g.clip();
+  borde(g); g.strokeStyle = 'rgba(110,55,15,.55)'; g.lineWidth = 34; g.stroke();
+  g.strokeStyle = '#2a1206'; g.lineWidth = 12; g.stroke();
+  g.restore();
+}
+
+function mapaPergamino(g){
+  papel(g);
+  g.strokeStyle = '#70421d'; g.lineWidth = 7; g.strokeRect(36,38,288,584);
+  // sello de cera
+  g.fillStyle = '#8e1024';
+  g.beginPath();
+  for(let i=0;i<=40;i++){ const a=i/40*Math.PI*2, r=38+Math.sin(i*2.3)*3;
+    g.lineTo(180+Math.cos(a)*r, 515+Math.sin(a)*r); }
+  g.fill();
+  g.fillStyle = '#ffb3bd'; corazon(g,180,515,20);
+}
+
+// Convierte un dibujo en cientos de "te amo"
+function crearPiezas(mapa, tam){
+  const k = escala*dpr;
+  const guia = lienzo(Math.ceil(W*k), Math.ceil(H*k)), g = guia.getContext('2d');
+  g.scale(k,k); mapa(g);
+  const datos = g.getImageData(0,0,guia.width,guia.height).data;
+  const hay = (x,y) => x>=0 && x<W && datos[((y*k|0)*guia.width + (x*k|0))*4+3] > 20;
+  const med = lienzo(1,1).getContext('2d'); med.font = `700 ${tam}px sans-serif`;
+  const lista = []; let n = 0;
+  for(let y=0; y<H-tam; y+=tam){
+    let x = -azar(0,20);
+    while(x < W){
+      const txt = TE_AMO[n++ % TE_AMO.length];
+      const w = med.measureText(txt).width;
+      let visible = false;
+      for(let i=0;i<=w;i+=4) if(hay(x+i, y+tam/2)){ visible = true; break; }
+      if(visible){
+        const s = lienzo(Math.ceil(w*k)+2, Math.ceil(tam*1.5*k)), sg = s.getContext('2d');
+        sg.scale(k,k); sg.font = med.font; sg.textBaseline = 'top'; sg.fillText(txt,0,1);
+        sg.globalCompositeOperation = 'source-in';
+        sg.drawImage(guia, -x, -y, W, H);
+        const izq = x + w/2 < W/2;
+        lista.push({s, x, y, w:s.width/k, h:s.height/k,
+          sx: izq ? -azar(150,500) : W+azar(150,500), sy: y+azar(-120,120),
+          espera: azar(0,1.1), vx: azar(-90,90), vy: azar(-200,-40)});
+      }
+      x += w + 2;
+    }
+  }
+  return lista;
+}
+
+function ajustar(){
+  dpr = Math.min(window.devicePixelRatio||1, 2);
+  cv.width = innerWidth*dpr; cv.height = innerHeight*dpr;
+  escala = Math.min(innerWidth/W, innerHeight/H);
+  ox = (innerWidth - W*escala)/2; oy = (innerHeight - H*escala)/2;
+  piezas = crearPiezas(fase==='carta' ? mapaCarta : mapaPergamino, 7);
+}
+
+function dibujarMensaje(t){
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 27px "Dancing Script", cursive';
+  let letras = 0;
+  MENSAJE.forEach((linea,i)=>{
+    const chars = [...linea], y = 78 + i*40;
+    let x = 180 - ctx.measureText(linea).width/2, previo = '';
+    chars.forEach(ch=>{
+      const a = Math.min(Math.max((t - 1.2 - letras++*.05)*3, 0), 1);
+      const px = x + ctx.measureText(previo).width + ctx.measureText(ch).width/2;
+      previo += ch;
+      if(!a) return;
+      ctx.globalAlpha = a;
+      ctx.shadowColor = '#ff2d4f'; ctx.shadowBlur = (9 + Math.sin(t*3 + letras*.3)*5)*escala*dpr;
+      ctx.fillStyle = '#b3001f'; ctx.fillText(ch, px, y);
+    });
+  });
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = suave((t-6)/1.2);
+  ctx.font = '700 30px "Dancing Script", cursive';
+  ctx.fillStyle = '#4a1d0a'; ctx.fillText('ATT Aron', 180, 588);
+  ctx.globalAlpha = 1;
+}
+
+function cuadro(ahora){
+  const t = (ahora - t0)/1000;
+  ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.setTransform(escala*dpr,0,0,escala*dpr,ox*dpr,oy*dpr);
+
+  if(fase === 'pergamino'){
+    ctx.globalAlpha = suave((t-1)/1.5)*.9; papel(ctx); ctx.globalAlpha = 1;
+  }
+  for(const p of piezas){
+    let x, y, a = 1;
+    if(fase === 'esfumar'){
+      const u = Math.max(t - p.espera*.25, 0);
+      x = p.x + p.vx*u; y = p.y + p.vy*u; a = 1 - u/.6;
+    } else {
+      const e = suave((t - p.espera)/1.8);
+      x = p.sx + (p.x - p.sx)*e; y = p.sy + (p.y - p.sy)*e;
+    }
+    if(a <= 0) continue;
+    ctx.globalAlpha = a;
+    ctx.drawImage(p.s, x, y, p.w, p.h);
+  }
+  ctx.globalAlpha = 1;
+
+  if(fase === 'carta' && t > 3){
+    ctx.fillStyle = `rgba(255,220,225,${.6+Math.sin(t*3)*.4})`;
+    ctx.font = '700 24px "Dancing Script", cursive'; ctx.textAlign = 'center';
+    ctx.fillText('tócame', 180, 475);
+  }
+  if(fase === 'pergamino') dibujarMensaje(t);
+  if(fase === 'esfumar' && t > .9){
+    fase = 'pergamino'; piezas = crearPiezas(mapaPergamino, 7); t0 = performance.now();
+  }
+  requestAnimationFrame(cuadro);
+}
+
+function tocar(){
+  const t = (performance.now()-t0)/1000;
+  if(fase === 'carta'){ fase = 'esfumar'; t0 = performance.now(); }
+  else if(fase === 'pergamino' && t > 8){ fase = 'carta'; piezas = crearPiezas(mapaCarta,7); t0 = performance.now(); }
+}
+cv.addEventListener('click', tocar);
+cv.addEventListener('keydown', e => { if(e.key==='Enter' || e.key===' ') tocar(); });
+
+const fuente = document.fonts.load('700 27px "Dancing Script"').catch(()=>{});
+Promise.race([fuente, new Promise(r=>setTimeout(r,2000))]).then(()=>{
+  ajustar(); addEventListener('resize', ajustar);
+  t0 = performance.now(); requestAnimationFrame(cuadro);
+});
+</script>
+</body>
+</html>
